@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import {
   initDb, importStationsIfEmpty, getStation, insertReport,
   countUserReports, stationsWithStatus, statsSummary, isSupporter,
-  addWatch, takeWatches
+  addWatch, takeWatches, trackHit
 } from './db.js';
 import { validateInitData } from './tgauth.js';
 import { startBot, createProInvoiceLink, proAvailable, notify } from './bot.js';
@@ -110,6 +110,18 @@ app.post('/api/report', reportLimiter, (req, res) => {
 
 app.get('/api/stats', (_req, res) => {
   res.json(statsSummary(Date.now() - FRESH_MIN * 60_000));
+});
+
+// счётчик открытий приложения (для /stats владельца); анонимные тоже считаем
+app.post('/api/hit', reportLimiter, (req, res) => {
+  let hash = null;
+  if (DEV_NO_AUTH) hash = 'dev-user';
+  else {
+    const a = validateInitData(req.body?.initData, BOT_TOKEN);
+    if (a.ok) hash = a.userHash;
+  }
+  trackHit(hash);
+  res.json({ ok: true });
 });
 
 // статус текущего юзера (Про-подписка)

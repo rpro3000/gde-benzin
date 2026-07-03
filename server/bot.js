@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Bot, InlineKeyboard } from 'grammy';
-import { statsSummary, setSupporter } from './db.js';
+import { statsSummary, setSupporter, usageSummary } from './db.js';
 import { hashUserId } from './tgauth.js';
 
 // адрес Mini App читаем при каждом /start: постоянный WEBAPP_URL из env
@@ -63,8 +63,15 @@ export function startBot(token) {
 
   bot.command('stats', async ctx => {
     const s = statsSummary(Date.now() - 240 * 60_000);
+    const u = usageSummary();
     await ctx.reply(
-      `📊 Сводка:\nАЗС с актуальными данными: ${s.stationsWithData} из ${s.totalStations}\nОтчётов за сутки: ${s.reportsToday}`
+      `📊 Сводка:\n` +
+      `АЗС с актуальными данными: ${s.stationsWithData} из ${s.totalStations}\n` +
+      `Отчётов за сутки: ${s.reportsToday} (от ${u.reporters24h} чел.)\n\n` +
+      `👥 Использование:\n` +
+      `Сегодня: ${u.opensToday} открытий, ${u.usersToday} чел.\n` +
+      `За 7 дней: ${u.opens7d} открытий, ${u.users7d} чел.\n\n` +
+      `⭐ Про активных: ${u.proActive} · 🔔 подписок на топливо: ${u.watchesActive}`
     );
   });
 

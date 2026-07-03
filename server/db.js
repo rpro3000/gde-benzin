@@ -24,6 +24,7 @@ export function initDb() {
   }
   state.supporters ||= {};                   // миграция старых store.json
   state.watches ||= [];
+  state.usage ||= {};                        // 'YYYY-MM-DD' -> {opens, viewers[]}
   setInterval(flush, 2000);
   process.on('SIGINT', () => { flush(); process.exit(0); });
   process.on('SIGTERM', () => { flush(); process.exit(0); });
@@ -62,6 +63,35 @@ export function setSupporter(userHash, untilTs) {
 }
 export function isSupporter(userHash) {
   return (state.supporters[userHash] || 0) > Date.now();
+}
+
+/* статистика использования: открытия Mini App и уникальные юзеры по дням */
+const day = ts => new Date(ts).toISOString().slice(0, 10);
+export function trackHit(userHash) {
+  const today = day(Date.now());
+  const u = (state.usage[today] ||= { opens: 0, viewers: [] });
+  u.opens++;
+  if (userHash && !u.viewers.includes(userHash)) u.viewers.push(userHash);
+  const cutoff = day(Date.now() - 31 * 86400_000);        // храним 31 день
+  for (const d of Object.keys(state.usage)) if (d < cutoff) delete state.usage[d];
+  dirty = true;
+}
+export function usageSummary() {
+  const now = Date.now();
+  const today = state.usage[day(now)] || { opens: 0, viewers: [] };
+  const weekAgo = day(now - 7 * 86400_000);
+  let opens7 = 0; const users7 = new Set();
+  for (const [d, u] of Object.entries(state.usage))
+    if (d >= weekAgo) { opens7 += u.opens; u.viewers.forEach(h => users7.add(h)); }
+  const reporters = new Set();
+  for (const r of state.reports) if (r.ts > now - 86400_000 && !r.wrong) reporters.add(r.userHash);
+  return {
+    opensToday: today.opens, usersToday: today.viewers.length,
+    opens7d: opens7, users7d: users7.size,
+    reporters24h: reporters.size,
+    proActive: Object.values(state.supporters).filter(t => t > now).length,
+    watchesActive: state.watches.length
+  };
 }
 
 /* подписки «сообщить, когда появится бензин» (Про) */

@@ -379,7 +379,12 @@ function hideSheet(){document.getElementById('sheetBack').style.display='none';d
 document.getElementById('sheetBack').addEventListener('click',hideSheet);
 function toast(m){const t=document.getElementById('toast');t.textContent=m;t.style.display='block';clearTimeout(t._h);t._h=setTimeout(()=>t.style.display='none',2600)}
 
-resolveApi().finally(()=>{ load(); loadMe(); });
+resolveApi().finally(()=>{
+  load(); loadMe();
+  // счётчик открытий для статистики (/stats в боте)
+  fetch(api('/api/hit'),{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({initData:tg?tg.initData:''})}).catch(()=>{});
+});
 setInterval(load,45000);
 </script>
 </body>
