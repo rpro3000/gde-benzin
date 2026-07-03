@@ -1,0 +1,17 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "gde-benzin-dev",
+      "runtimeExecutable": "env",
+      "runtimeArgs": [
+        "DEV_NO_AUTH=1",
+        "CHAT_URL=https://t.me/gde_benzin_chat",
+        "PORT=3000",
+        "node",
+        "server/index.js"
+      ],
+      "port": 3000
+    }
+  ]
+}

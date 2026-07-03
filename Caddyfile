@@ -1,0 +1,5 @@
+# Домен берётся из переменной окружения DOMAIN (см. docker-compose.yml / .env)
+{$DOMAIN} {
+	encode gzip
+	reverse_proxy app:3000
+}

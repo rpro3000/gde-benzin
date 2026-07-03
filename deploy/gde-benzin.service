@@ -1,0 +1,28 @@
+# systemd-юнит для запуска без Docker.
+# Установка:
+#   sudo useradd -r -s /usr/sbin/nologin benzin
+#   sudo mkdir -p /opt/gde-benzin && sudo cp -r . /opt/gde-benzin && sudo chown -R benzin: /opt/gde-benzin
+#   sudo cp deploy/gde-benzin.service /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now gde-benzin
+# Переменные окружения — в /opt/gde-benzin/.env (см. .env.example).
+[Unit]
+Description=Где бензин — Telegram Mini App (карта топлива)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=benzin
+WorkingDirectory=/opt/gde-benzin
+EnvironmentFile=/opt/gde-benzin/.env
+ExecStart=/usr/bin/node server/index.js
+Restart=always
+RestartSec=3
+# минимальная изоляция
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/opt/gde-benzin/data
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

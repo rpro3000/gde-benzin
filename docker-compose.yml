@@ -1,0 +1,30 @@
+# docker compose up -d — приложение + Caddy (авто-HTTPS, Mini App работает только по HTTPS)
+# Перед запуском: cp .env.example .env и заполните BOT_TOKEN, WEBAPP_URL, DOMAIN.
+services:
+  app:
+    build: .
+    restart: always
+    environment:
+      BOT_TOKEN: ${BOT_TOKEN}
+      WEBAPP_URL: ${WEBAPP_URL}
+    volumes:
+      - ./data:/app/data          # база (store.json + stations.json) живёт на хосте
+    expose:
+      - "3000"
+
+  caddy:
+    image: caddy:2-alpine
+    restart: always
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data          # сертификаты Let's Encrypt
+      - caddy_config:/config
+
+volumes:
+  caddy_data:
+  caddy_config:

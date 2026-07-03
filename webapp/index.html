@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Где бензин · Москва</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<!-- Leaflet хостим сами: unpkg из РФ грузится секундами или не грузится вовсе.
+     Пути относительные — страница живёт и на своём сервере, и на GitHub Pages -->
+<link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+<script src="vendor/leaflet/leaflet.js"></script>
+<style>
+  :root{
+    --bg:#0E1216; --panel:#171D24; --panel2:#1E2630; --line:#2A333E;
+    --text:#E9EEF3; --muted:#8B96A3; --dim:#5A6572;
+    --ok:#3DDC6E; --low:#FFB020; --none:#FF5252; --unk:#5A6572; --blue:#3E8EF7;
+  }
+  *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{height:100%}
+  body{background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;display:flex;flex-direction:column;overflow:hidden}
+  header{padding:12px 16px 8px;display:flex;justify-content:space-between;align-items:center;flex-shrink:0}
+  h1{font-size:16px;font-weight:800}
+  .stats{font-size:11px;color:var(--muted)} .stats b{color:var(--ok)}
+  .legend{display:flex;gap:12px;padding:0 16px 8px;font-size:11px;color:var(--muted);flex-shrink:0}
+  .legend i{width:9px;height:9px;border-radius:50%;display:inline-block;margin-right:4px;vertical-align:-1px}
+  .fbar{display:flex;gap:6px;padding:0 16px 10px;flex-shrink:0;align-items:center}
+  .ff{padding:7px 11px;border-radius:9px;border:1px solid var(--line);background:var(--panel);color:var(--muted);font-size:11.5px;font-weight:700;cursor:pointer}
+  .ff.sel{background:rgba(62,142,247,.16);border-color:var(--blue);color:var(--blue)}
+  .near{margin-left:auto;padding:7px 11px;border-radius:9px;border:1px solid rgba(61,220,110,.4);background:rgba(61,220,110,.12);color:var(--ok);font-size:11.5px;font-weight:800;cursor:pointer}
+  #map{flex:1;background:#101418}
+  .leaflet-container{background:#101418;font-family:inherit}
+  .dark-tiles{filter:invert(1) hue-rotate(180deg) brightness(.9) contrast(.9) saturate(.35)}
+  .leaflet-control-attribution{background:rgba(14,18,22,.75)!important;color:#5A6572!important;font-size:9px!important}
+  .leaflet-control-attribution a{color:#7C8794!important}
+  .leaflet-bar a{background:#1E2630!important;color:#E9EEF3!important;border-color:#2A333E!important}
+  .geo{position:fixed;right:14px;bottom:20px;z-index:500;background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:14px;width:46px;height:46px;font-size:18px;cursor:pointer}
+  .sheet-back{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:900;display:none}
+  .sheet{position:fixed;left:0;right:0;bottom:0;z-index:901;background:var(--panel);border-radius:20px 20px 0 0;border-top:1px solid var(--line);max-height:84vh;overflow-y:auto;padding:10px 18px 26px;display:none}
+  .grip{width:38px;height:4px;border-radius:2px;background:var(--line);margin:4px auto 14px}
+  .sheet h2{font-size:17px;font-weight:800}
+  .sheet .addr{font-size:12px;color:var(--muted);margin-top:3px}
+  .fuel-line{display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px solid var(--line)}
+  .fuel-line:last-child{border-bottom:none}
+  .fuel-name{font-size:14px;font-weight:700}
+  .fs{font-size:12.5px;font-weight:800}
+  .s-ok{color:var(--ok)}.s-low{color:var(--low)}.s-none{color:var(--none)}.s-unk{color:var(--dim);font-weight:600}
+  .meta{font-size:11.5px;color:var(--dim);margin-top:10px}
+  .block-h{font-size:11px;color:var(--dim);font-weight:800;letter-spacing:1px;margin:16px 0 8px}
+  .report{margin-top:14px;background:var(--panel2);border-radius:14px;padding:14px}
+  .report h4{font-size:13px;font-weight:800;margin-bottom:12px}
+  .quick-row{display:flex;gap:8px;margin-bottom:12px}
+  .quick{flex:1;padding:10px 0;border-radius:10px;font-size:12px;font-weight:800;cursor:pointer;border:1px solid}
+  .quick.all{background:rgba(61,220,110,.16);color:var(--ok);border-color:rgba(61,220,110,.4)}
+  .quick.no{background:rgba(255,82,82,.14);color:var(--none);border-color:rgba(255,82,82,.4)}
+  .rf-grid{display:grid;grid-template-columns:56px 1fr 1fr 1fr;gap:6px;align-items:center;margin-bottom:6px}
+  .rf-label{font-size:12.5px;font-weight:800}
+  .rf-btn{padding:9px 0;border-radius:9px;border:1px solid var(--line);background:var(--panel);color:var(--muted);font-size:11.5px;font-weight:700;cursor:pointer;text-align:center}
+  .rf-btn.sel-ok{background:rgba(61,220,110,.16);border-color:var(--ok);color:var(--ok)}
+  .rf-btn.sel-low{background:rgba(255,176,32,.16);border-color:var(--low);color:var(--low)}
+  .rf-btn.sel-none{background:rgba(255,82,82,.16);border-color:var(--none);color:var(--none)}
+  .queue-row{display:flex;gap:6px;margin-top:12px}
+  .q-btn{flex:1;padding:9px 0;border-radius:9px;border:1px solid var(--line);background:var(--panel);color:var(--muted);font-size:11.5px;font-weight:700;cursor:pointer}
+  .q-btn.sel{background:rgba(62,142,247,.16);border-color:var(--blue);color:var(--blue)}
+  .send{width:100%;margin-top:14px;padding:14px 0;border:none;border-radius:12px;background:var(--blue);color:#fff;font-size:14px;font-weight:800;cursor:pointer}
+  .send:disabled{opacity:.4}
+  .note{font-size:10.5px;color:var(--dim);text-align:center;margin-top:10px;line-height:1.5}
+  .route{width:100%;margin-top:8px;padding:12px 0;border:1px solid var(--line);border-radius:12px;background:var(--panel2);color:var(--text);font-size:13px;font-weight:700;cursor:pointer}
+  .wrong-btn{display:block;margin:8px auto 0;background:none;border:none;color:var(--dim);font-size:11.5px;font-weight:600;cursor:pointer;text-decoration:underline}
+  .pro-btn{flex-shrink:0;background:var(--panel2);border:1px solid var(--line);color:#FFD84D;border-radius:12px;padding:8px 12px;font-size:12px;font-weight:800;cursor:pointer}
+  .hdr-btns{display:flex;gap:6px;flex-shrink:0}
+  .chat-btn{display:none;background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:12px;padding:8px 11px;font-size:13px;cursor:pointer}
+  .toast{position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:1000;background:var(--panel2);border:1px solid var(--line);padding:11px 20px;border-radius:12px;font-size:13px;font-weight:700;display:none;white-space:nowrap}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>⛽ Где бензин · Москва</h1>
+    <div class="stats" id="stats">загрузка…</div>
+  </div>
+  <div class="hdr-btns">
+    <button class="chat-btn" id="chatBtn" title="Канал и обсуждение">💬</button>
+    <button class="pro-btn" id="proBtn">⭐ Про</button>
+  </div>
+</header>
+<div class="legend">
+  <span><i style="background:var(--ok)"></i>Есть</span>
+  <span><i style="background:var(--low)"></i>Мало</span>
+  <span><i style="background:var(--none)"></i>Нет</span>
+  <span><i style="background:var(--unk)"></i>Нет данных</span>
+</div>
+<div class="fbar">
+  <button class="ff sel" data-ff="">Все</button>
+  <button class="ff" data-ff="a92">92</button>
+  <button class="ff" data-ff="a95">95</button>
+  <button class="ff" data-ff="a100">98+</button>
+  <button class="ff" data-ff="dt">ДТ</button>
+  <button class="near" id="nearBtn">⚡ Ближайшая</button>
+</div>
+<div id="map"></div>
+<button class="geo" id="geoBtn">◎</button>
+<div class="sheet-back" id="sheetBack"></div>
+<div class="sheet" id="sheet"></div>
+<div class="toast" id="toast"></div>
+
+<script>
+const tg = window.Telegram?.WebApp;
+if (tg) { tg.ready(); tg.expand(); tg.setHeaderColor('#0E1216'); tg.setBackgroundColor('#0E1216'); }
+
+/* На GitHub Pages статика и API живут на разных доменах: актуальный адрес
+   API-сервера лежит в gist, его обновляет deploy/dev-tunnel.sh (на проде с
+   постоянным доменом gist просто содержит этот домен). На своём сервере
+   API_BASE остаётся пустым — те же относительные /api-пути. */
+const GIST_ID='10311df21403f608fec451c91f6aa374';
+let API_BASE='';
+const api=p=>API_BASE+p;
+async function resolveApi(){
+  if(!/github\.io$/.test(location.hostname) || GIST_ID.startsWith('__')) return;
+  try{
+    const r=await fetch('https://api.github.com/gists/'+GIST_ID);
+    const j=await r.json();
+    API_BASE=(j.files['api-url.txt'].content||'').trim().replace(/\/$/,'');
+  }catch(e){ toast('Сервер данных недоступен'); }
+}
+
+const FUELS=[{id:'a92',name:'АИ-92'},{id:'a95',name:'АИ-95'},{id:'a100',name:'АИ-98/100'},{id:'dt',name:'ДТ'}];
+const LBL={ok:'Есть',low:'Мало',none:'Нет',unk:'Нет данных'};
+const RAW={ok:'#3DDC6E',low:'#FFB020',none:'#FF5252',unk:'#5A6572'};
+// фирменные цвета сетей — обводка кружка (заливка всегда = статус топлива)
+const BRAND_COLORS={
+  'Лукойл':'#E31E24','Газпромнефть':'#0079C2','Роснефть':'#FFCB05',
+  'Татнефть':'#00A651','Тебойл':'#FF6A13','Трасса':'#7AC143',
+  'Нефтьмагистраль':'#F5333F','ЕКА':'#FFB020','ОПТИ':'#FF8200'
+};
+function brandColor(st){return BRAND_COLORS[st.brand]||'#0E1216'}
+let stations=[], map, layer, draft={}, chatUrl='', fuelFilter='';
+document.getElementById('chatBtn').addEventListener('click',()=>{
+  if(!chatUrl) return;
+  if(tg && chatUrl.startsWith('https://t.me/')) tg.openTelegramLink(chatUrl);
+  else if(tg) tg.openLink(chatUrl);
+  else window.open(chatUrl,'_blank');
+});
+
+function ageMin(ts){return (Date.now()-ts)/60000}
+function fmtAge(ts){const m=Math.round(ageMin(ts));if(m<1)return'только что';if(m<60)return m+' мин назад';const h=Math.floor(m/60);return h+' ч назад'}
+function overall(st){
+  const f=st.fuels||{};
+  const p=['a92','a95','a100'].map(k=>f[k]);
+  if(p.includes('ok'))return'ok'; if(p.includes('low'))return'low'; if(p.includes('none'))return'none';
+  if(f.dt==='ok')return'ok'; if(f.dt==='low')return'low'; if(f.dt==='none')return'none';
+  return 'unk';
+}
+// статус с учётом Про-фильтра по конкретному топливу
+function statusFor(st){
+  if(!fuelFilter) return overall(st);
+  return (st.fuels||{})[fuelFilter]||'unk';
+}
+
+/* ---------- карта ---------- */
+map = L.map('map',{zoomControl:true}).setView([55.752,37.617],10);
+// тайлы OSM (доступнее из РФ, чем CDN CARTO), тёмная тема — CSS-фильтром
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{
+  maxZoom:19, className:'dark-tiles',
+  attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+}).addTo(map);
+layer=L.layerGroup().addTo(map);
+
+function draw(){
+  layer.clearLayers();
+  const z=map.getZoom();
+  stations.forEach(st=>{
+    const ov=statusFor(st);
+    // на дальнем зуме АЗС без данных — мелкие точки (карта не выглядит пустой,
+    // но цветные метки с данными остаются главными)
+    const tiny = z<11 && ov==='unk';
+    const m=L.circleMarker([st.lat,st.lon], tiny
+      ? {radius:2.5, stroke:false, fillColor:RAW.unk, fillOpacity:.4}
+      : {radius: ov==='unk'?6:8, color:brandColor(st), weight:2, opacity:1,
+         fillColor:RAW[ov], fillOpacity: ov==='unk'?.6:1});
+    m.on('click',()=>openStation(st));
+    layer.addLayer(m);
+  });
+}
+map.on('zoomend',draw);
+
+/* геолокация: в Telegram Mini App работает только их LocationManager,
+   navigator.geolocation в webview iOS молча падает */
+function locate(cb){
+  const lm=tg&&tg.LocationManager;
+  const fail=()=>toast('Не удалось определить местоположение');
+  if(lm){
+    const go=()=>lm.getLocation(loc=>{
+      if(loc) cb(loc.latitude,loc.longitude);
+      else if(!lm.isAccessGranted){ toast('Разрешите доступ к геопозиции'); lm.openSettings&&lm.openSettings(); }
+      else fail();
+    });
+    lm.isInited? go() : lm.init(go);
+  } else if(navigator.geolocation){
+    navigator.geolocation.getCurrentPosition(
+      p=>cb(p.coords.latitude,p.coords.longitude), fail,
+      {enableHighAccuracy:true,timeout:10000});
+  } else fail();
+}
+document.getElementById('geoBtn').addEventListener('click',()=>locate((la,lo)=>map.setView([la,lo],14)));
+
+/* Про-фичи: фильтр по топливу и «ближайшая с топливом» */
+document.querySelectorAll('.ff').forEach(b=>b.addEventListener('click',()=>{
+  if(b.dataset.ff && !me.supporter){ upsell('Фильтр по топливу'); return; }
+  fuelFilter=b.dataset.ff;
+  document.querySelectorAll('.ff').forEach(x=>x.classList.toggle('sel',x===b));
+  draw();
+}));
+document.getElementById('nearBtn').addEventListener('click',()=>{
+  if(!me.supporter){ upsell('Поиск ближайшей заправки'); return; }
+  locate((la,lo)=>{
+    const k=Math.cos(la*Math.PI/180);
+    let best=null,bd=Infinity;
+    stations.forEach(s=>{
+      if(statusFor(s)!=='ok') return;
+      const d=(s.lat-la)**2+((s.lon-lo)*k)**2;
+      if(d<bd){bd=d;best=s;}
+    });
+    if(!best){ toast('Рядом нет заправок с топливом по свежим отчётам'); return; }
+    map.setView([best.lat,best.lon],14);
+    openStation(best);
+  });
+});
+function upsell(feature){
+  toast('⭐ '+feature+' — в Про-подписке');
+  setTimeout(buyPro,900);
+}
+
+/* ---------- Про-подписка (Telegram Stars) ---------- */
+let me={supporter:false};
+async function loadMe(){
+  if(!tg||!tg.initData) return;                 // вне Telegram статуса нет
+  try{
+    const r=await fetch(api('/api/me'),{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({initData:tg.initData})});
+    if(r.ok){ me=await r.json(); renderPro(); }
+  }catch(e){}
+}
+function renderPro(){
+  document.getElementById('proBtn').textContent = me.supporter ? '⭐ Про активна' : '⭐ Про';
+}
+async function buyPro(){
+  if(me.supporter){ toast('⭐ Про активна — все функции открыты'); return; }
+  if(!tg||!tg.initData){ toast('Оформление Про — в приложении Telegram'); return; }
+  try{
+    const r=await fetch(api('/api/invoice'),{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({initData:tg.initData})});
+    const j=await r.json();
+    if(!r.ok){ toast(j.error||'Ошибка'); return; }
+    tg.openInvoice(j.link,st=>{
+      if(st==='paid'){ toast('⭐ Про активна — фильтры и уведомления открыты!'); tg?.HapticFeedback?.notificationOccurred('success'); setTimeout(loadMe,1500); }
+      else if(st==='failed'){ toast('Оплата не прошла'); }
+    });
+  }catch(e){ toast('Нет связи'); }
+}
+document.getElementById('proBtn').addEventListener('click',buyPro);
+
+/* ---------- данные ---------- */
+async function load(){
+  try{
+    const [s,st]=await Promise.all([
+      fetch(api('/api/stations')).then(r=>r.json()),
+      fetch(api('/api/stats')).then(r=>r.json())
+    ]);
+    stations=s.stations;
+    if(s.chatUrl && !chatUrl){ chatUrl=s.chatUrl; document.getElementById('chatBtn').style.display='block'; }
+    document.getElementById('stats').innerHTML=
+      `Данные есть по <b>${st.stationsWithData}</b> из ${st.totalStations} АЗС · отчётов за сутки: <b>${st.reportsToday}</b>`;
+    draw();
+  }catch(e){ toast('Нет связи с сервером'); }
+}
+
+/* ---------- карточка ---------- */
+function openStation(st){
+  draft={fuels:{},queue:null};
+  const sheet=document.getElementById('sheet');
+  const lines=FUELS.map(f=>{
+    const v=st.fuels && st.fuels[f.id] ? st.fuels[f.id] : 'unk';
+    return `<div class="fuel-line"><span class="fuel-name">${f.name}</span><span class="fs s-${v}">${LBL[v]}</span></div>`;
+  }).join('');
+  let meta='Отчётов пока не было — станьте первым.';
+  if(st.ts){
+    meta=(st.stale?'Последний отчёт устарел: ':'Обновлено: ')+fmtAge(st.ts);
+    if(st.users>1) meta+=` · подтвердили: ${st.users} чел.`;
+    if(!st.stale && st.queue==='big') meta+=' · ⚠ большая очередь';
+    else if(!st.stale && st.queue==='small') meta+=' · есть очередь';
+    if(st.complaints) meta+=` · ⚑ оспаривают: ${st.complaints} чел.`;
+  }
+  const grid=FUELS.map(f=>`<div class="rf-grid"><span class="rf-label">${f.name}</span>
+    <button class="rf-btn" data-f="${f.id}" data-v="ok">Есть</button>
+    <button class="rf-btn" data-f="${f.id}" data-v="low">Мало</button>
+    <button class="rf-btn" data-f="${f.id}" data-v="none">Нет</button></div>`).join('');
+  const bc=brandColor(st);
+  sheet.innerHTML=`<div class="grip"></div>
+    <h2>${bc!=='#0E1216'?`<i style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${bc};margin-right:6px"></i>`:''}${st.name}</h2><div class="addr">${st.addr||''}</div>
+    <div class="block-h">СЕЙЧАС НА КОЛОНКАХ</div>${lines}
+    <div class="meta">${meta}</div>
+    ${st.ts && !st.stale ? '<button class="wrong-btn" id="wrongBtn">⚑ Данные неверны? Сообщить</button>' : ''}
+    <button class="route" id="routeBtn">🧭 Маршрут в Яндекс Картах</button>
+    ${!(st.ts && !st.stale && Object.values(st.fuels||{}).includes('ok'))
+      ? '<button class="route" id="watchBtn">🔔 Сообщить, когда появится топливо</button>' : ''}
+    <div class="report"><h4>📍 Я рядом — сообщаю обстановку</h4>
+      <div class="quick-row"><button class="quick all" id="qAll">✓ Всё есть</button><button class="quick no" id="qNo">✕ Бензина нет</button></div>
+      ${grid}
+      <div class="queue-row"><button class="q-btn" data-q="none">Без очереди</button><button class="q-btn" data-q="small">Очередь</button><button class="q-btn" data-q="big">Огромная</button></div>
+      <button class="send" id="sendBtn" disabled>Отправить отчёт</button>
+      <div class="note">Отчёт увидят все. Живёт 4 часа. Лимит: 1 отчёт на АЗС в 10 минут.</div>
+    </div>`;
+  sheet.querySelector('#wrongBtn')?.addEventListener('click',()=>sendWrong(st));
+  sheet.querySelector('#watchBtn')?.addEventListener('click',()=>watchStation(st));
+  sheet.querySelector('#routeBtn').addEventListener('click',()=>{
+    const url=`https://yandex.ru/maps/?rtext=~${st.lat},${st.lon}&rtt=auto`;
+    tg? tg.openLink(url) : window.open(url,'_blank');
+  });
+  sheet.querySelectorAll('.rf-btn').forEach(b=>b.addEventListener('click',()=>{
+    const f=b.dataset.f,v=b.dataset.v;
+    if(draft.fuels[f]===v)delete draft.fuels[f]; else draft.fuels[f]=v;
+    sync(sheet);
+  }));
+  sheet.querySelectorAll('.q-btn').forEach(b=>b.addEventListener('click',()=>{
+    draft.queue=draft.queue===b.dataset.q?null:b.dataset.q; sync(sheet);
+  }));
+  sheet.querySelector('#qAll').addEventListener('click',()=>{FUELS.forEach(f=>draft.fuels[f.id]='ok');sync(sheet)});
+  sheet.querySelector('#qNo').addEventListener('click',()=>{['a92','a95','a100'].forEach(k=>draft.fuels[k]='none');sync(sheet)});
+  sheet.querySelector('#sendBtn').addEventListener('click',()=>send(st));
+  showSheet();
+}
+function sync(sheet){
+  sheet.querySelectorAll('.rf-btn').forEach(b=>{b.className='rf-btn'+(draft.fuels[b.dataset.f]===b.dataset.v?' sel-'+b.dataset.v:'')});
+  sheet.querySelectorAll('.q-btn').forEach(b=>b.classList.toggle('sel',draft.queue===b.dataset.q));
+  sheet.querySelector('#sendBtn').disabled=!Object.keys(draft.fuels).length&&!draft.queue;
+}
+async function send(st){
+  const btn=document.querySelector('#sendBtn');
+  btn.disabled=true;btn.textContent='Отправляю…';
+  try{
+    const r=await fetch(api('/api/report'),{
+      method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({initData: tg? tg.initData:'', stationId:st.id, fuels:draft.fuels, queue:draft.queue})
+    });
+    const j=await r.json();
+    if(r.ok){ hideSheet(); toast('✓ Отчёт отправлен — спасибо!'); tg?.HapticFeedback?.notificationOccurred('success'); load(); }
+    else { toast(j.error||'Ошибка'); btn.disabled=false; btn.textContent='Отправить отчёт'; }
+  }catch(e){ toast('Нет связи'); btn.disabled=false; btn.textContent='Отправить отчёт'; }
+}
+
+async function watchStation(st){
+  if(!me.supporter){ upsell('Уведомления о появлении бензина'); return; }
+  if(!tg||!tg.initData){ toast('Доступно из приложения Telegram'); return; }
+  try{
+    const r=await fetch(api('/api/watch'),{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({initData:tg.initData,stationId:st.id})});
+    const j=await r.json();
+    if(r.ok){ toast('🔔 Сообщу в чат, как только появится топливо'); tg?.HapticFeedback?.notificationOccurred('success'); }
+    else toast(j.error||'Ошибка');
+  }catch(e){ toast('Нет связи'); }
+}
+
+async function sendWrong(st){
+  const btn=document.querySelector('#wrongBtn');
+  if(btn){btn.disabled=true;btn.textContent='Отправляю…'}
+  try{
+    const r=await fetch(api('/api/report'),{
+      method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({initData: tg? tg.initData:'', stationId:st.id, wrong:true})
+    });
+    const j=await r.json();
+    if(r.ok){ toast('⚑ Жалоба учтена — спасибо'); tg?.HapticFeedback?.notificationOccurred('success'); load(); if(btn)btn.textContent='Жалоба отправлена'; }
+    else { toast(j.error||'Ошибка'); if(btn){btn.disabled=false;btn.textContent='⚑ Данные неверны? Сообщить'} }
+  }catch(e){ toast('Нет связи'); if(btn){btn.disabled=false;btn.textContent='⚑ Данные неверны? Сообщить'} }
+}
+
+function showSheet(){document.getElementById('sheetBack').style.display='block';document.getElementById('sheet').style.display='block'}
+function hideSheet(){document.getElementById('sheetBack').style.display='none';document.getElementById('sheet').style.display='none'}
+document.getElementById('sheetBack').addEventListener('click',hideSheet);
+function toast(m){const t=document.getElementById('toast');t.textContent=m;t.style.display='block';clearTimeout(t._h);t._h=setTimeout(()=>t.style.display='none',2600)}
+
+resolveApi().finally(()=>{ load(); loadMe(); });
+setInterval(load,45000);
+</script>
+</body>
+</html>
